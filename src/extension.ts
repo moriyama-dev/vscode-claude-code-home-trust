@@ -18,7 +18,16 @@ import {
   openIssue,
   openRepository,
 } from './feedback';
-import { describeView, needsClaudeCodeUpdate, scopeLabel, TrustStatus, type StatusView } from './trust-status';
+import { adviceFor, menuActionFor, type MenuAction } from './core/advice';
+import {
+  adviceText,
+  describeView,
+  needsClaudeCodeUpdate,
+  problemPhrase,
+  scopeLabel,
+  TrustStatus,
+  type StatusView,
+} from './trust-status';
 
 const SECTION = 'claudeCodeHomeTrust';
 const SHOW_MENU = 'claudeCodeHomeTrust.showMenu';
@@ -175,6 +184,8 @@ async function setScope(scope: TrustScope): Promise<void> {
 
 interface MenuItem extends vscode.QuickPickItem {
   run(): Thenable<unknown>;
+  /** Which advice this item carries out, when it is one of those items. */
+  action?: MenuAction;
 }
 
 async function showMenu(
@@ -184,7 +195,10 @@ async function showMenu(
   version: string,
 ): Promise<void> {
   const { enabled, scope } = readSettings();
-  const lastCheck = describeView(status.current);
+  const view = status.current;
+  const lastCheck = describeView(view);
+  const advice = adviceFor(view);
+  const recommended = menuActionFor(advice);
   // Each group reads like a set of radio buttons: the current choice is filled, the others are empty circles.
   const radio = (selected: boolean): string => (selected ? '$(pass-filled)' : '$(circle-large-outline)');
   const enabledItem = (value: boolean, label: string, detail: string): MenuItem => ({
@@ -197,6 +211,11 @@ async function showMenu(
     detail,
     run: () => (value === scope ? Promise.resolve() : chooseScope(value)),
   });
+  // The item that carries out the advice is marked and explains itself with the advice.
+  const actionItem = (action: MenuAction, label: string, detail: string, run: () => Thenable<unknown>): MenuItem =>
+    action === recommended
+      ? { label, description: vscode.l10n.t('Recommended'), detail: adviceText(advice), action, run }
+      : { label, detail: detail === '' ? undefined : detail, action, run };
   const separator = (label: string): vscode.QuickPickItem => ({ label, kind: vscode.QuickPickItemKind.Separator });
 
   const items: (MenuItem | vscode.QuickPickItem)[] = [
@@ -206,25 +225,29 @@ async function showMenu(
     separator(vscode.l10n.t('Folders')),
     scopeItem('homeFolder', vscode.l10n.t('Claude Code never remembers its answer for this folder.')),
     scopeItem('openedFolders', vscode.l10n.t('Also trusts every folder opened in a window. Use with care.')),
-    separator(vscode.l10n.t('Actions')),
+    separator(vscode.l10n.t('Check')),
     // Offered only when it is the way out: an outdated Claude Code cannot be asked about trust.
-    ...(needsClaudeCodeUpdate(status.current)
+    ...(needsClaudeCodeUpdate(view)
       ? [
-          {
-            label: `$(extensions) ${vscode.l10n.t('Update the Claude Code Extension')}`,
-            detail: vscode.l10n.t('Opens its page, where the Update button is.'),
-            run: openClaudeCodeExtension,
-          } satisfies MenuItem,
+          actionItem(
+            'updateClaudeCode',
+            `$(extensions) ${vscode.l10n.t('Update the Claude Code Extension')}`,
+            vscode.l10n.t('Opens its page, where the Update button is. After the update, reload the window.'),
+            openClaudeCodeExtension,
+          ),
         ]
       : []),
-    { label: `$(refresh) ${vscode.l10n.t('Check Again Now')}`, run: apply } satisfies MenuItem,
-    {
-      label: `$(output) ${vscode.l10n.t('Show Log')}`,
-      run: () => {
-        log.show(true);
-        return Promise.resolve();
-      },
-    } satisfies MenuItem,
+    actionItem(
+      'checkAgain',
+      `$(refresh) ${vscode.l10n.t('Check Again Now')}`,
+      vscode.l10n.t('Checks the folders again and records any that are not trusted yet.'),
+      apply,
+    ),
+    separator(vscode.l10n.t('Log and Settings')),
+    actionItem('showLog', `$(output) ${vscode.l10n.t('Show Log')}`, '', () => {
+      log.show(true);
+      return Promise.resolve();
+    }),
     {
       label: `$(gear) ${vscode.l10n.t('Open Settings')}`,
       run: () =>
@@ -245,17 +268,48 @@ async function showMenu(
     { label: '$(github) GitHub', run: () => openRepository() } satisfies MenuItem,
   ];
 
-  const picked = await vscode.window.showQuickPick(items, {
+  const state = enabled ? vscode.l10n.t('ON') : vscode.l10n.t('OFF');
+  const problem = problemPhrase(view);
+  const picked = await pickItem(items, {
     title: vscode.l10n.t('Trust Home Folder for Claude Code'),
-    placeHolder: vscode.l10n.t(
-      'Now: {0} · {1}',
-      enabled ? vscode.l10n.t('ON') : vscode.l10n.t('OFF'),
-      scopeLabel(scope),
-    ),
+    placeHolder:
+      problem === ''
+        ? vscode.l10n.t('Now: {0} · {1}', state, scopeLabel(scope))
+        : vscode.l10n.t('Now: {0} · {1} · {2}', state, scopeLabel(scope), problem),
+    // Enter runs the recommended item straight away; nothing recommended is destructive.
+    active: items.find((item): item is MenuItem => 'action' in item && item.action === recommended),
   });
   if (picked && 'run' in picked) {
     await picked.run();
   }
+}
+
+/**
+ * Like showQuickPick, but can start with one item highlighted. The built-in
+ * picker always starts on the first item.
+ */
+function pickItem<T extends vscode.QuickPickItem>(
+  items: T[],
+  options: { title: string; placeHolder: string; active: T | undefined },
+): Promise<T | undefined> {
+  return new Promise((resolve) => {
+    const picker = vscode.window.createQuickPick<T>();
+    picker.title = options.title;
+    picker.placeholder = options.placeHolder;
+    picker.items = items;
+    picker.onDidAccept(() => {
+      resolve(picker.selectedItems[0]);
+      picker.hide();
+    });
+    picker.onDidHide(() => {
+      resolve(undefined);
+      picker.dispose();
+    });
+    picker.show();
+    if (options.active) {
+      picker.activeItems = [options.active];
+    }
+  });
 }
 
 /** Shows the Claude Code extension's own page; the Extensions view search is the fallback. */

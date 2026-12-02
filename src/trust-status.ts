@@ -1,4 +1,5 @@
 import * as vscode from 'vscode';
+import { adviceFor, type Advice } from './core/advice';
 import type { FolderOutcome, TrustScope } from './core/apply';
 import { hasFailure, summarizeOutcomes } from './core/apply';
 import { MIN_CLAUDE_CODE_VERSION } from './core/trust-report';
@@ -44,6 +45,8 @@ export class TrustStatus implements vscode.Disposable {
         this.item.tooltip = this.tooltip([
           vscode.l10n.t('On, but the Claude Code extension was not found on this machine, so nothing was recorded.'),
           scopeLine(view.scope),
+          '',
+          nextStepLine(view),
         ]);
         return;
       case 'claudeCodeTooOld':
@@ -54,11 +57,9 @@ export class TrustStatus implements vscode.Disposable {
             'On, but Claude Code {0} is too old to check folders, so nothing was recorded.',
             escapeMarkdown(view.version),
           ),
-          vscode.l10n.t(
-            'Update the Claude Code extension to {0} or later, then reload the window.',
-            MIN_CLAUDE_CODE_VERSION,
-          ),
           scopeLine(view.scope),
+          '',
+          nextStepLine(view),
         ]);
         return;
       case 'done': {
@@ -75,10 +76,9 @@ export class TrustStatus implements vscode.Disposable {
           '',
           vscode.l10n.t('Checked at {0}', view.at.toLocaleTimeString()),
         ];
-        if (view.retrying) {
-          lines.push(vscode.l10n.t('It will check again shortly.'));
-        } else if (failed) {
-          lines.push(vscode.l10n.t('Click and choose Show Log for the details.'));
+        const nextStep = nextStepLine(view);
+        if (nextStep) {
+          lines.push(nextStep);
         }
         this.item.tooltip = this.tooltip(lines);
         return;
@@ -129,6 +129,75 @@ export function describeView(view: StatusView): string {
     case 'done':
       return summarizeOutcomes(view.outcomes) || 'no folders';
   }
+}
+
+/** A few words on what is wrong, for the menu's placeholder; empty when nothing is. */
+export function problemPhrase(view: StatusView): string {
+  switch (view.kind) {
+    case 'off':
+      return '';
+    case 'working':
+      return vscode.l10n.t('checking…');
+    case 'claudeCodeMissing':
+      return vscode.l10n.t('Claude Code not found');
+    case 'claudeCodeTooOld':
+      return vscode.l10n.t('Claude Code is too old');
+    case 'done':
+      if (view.retrying) {
+        return vscode.l10n.t('checking again shortly');
+      }
+      return hasFailure(view.outcomes) ? vscode.l10n.t('some folders could not be recorded') : '';
+  }
+}
+
+/**
+ * What the user should do next, in plain words that fit both the tooltip and
+ * a menu item's detail line (so no Markdown). Empty when there is nothing to do.
+ */
+export function adviceText(advice: Advice): string {
+  switch (advice.kind) {
+    case 'none':
+      return '';
+    case 'wait':
+      return vscode.l10n.t('It will check again shortly.');
+    case 'installClaudeCode':
+      return vscode.l10n.t(
+        'Install the Claude Code extension where this extension runs (for a remote window, on the remote side), then choose Check Again Now.',
+      );
+    case 'updateClaudeCode':
+      return vscode.l10n.t(
+        'Choose Update the Claude Code Extension and update it to {0} or later, then reload the window.',
+        MIN_CLAUDE_CODE_VERSION,
+      );
+    case 'checkAgain':
+      switch (advice.because) {
+        case 'transientFailure':
+          return vscode.l10n.t('Choose Check Again Now. If it fails again, Show Log has the details.');
+        case 'notSetUp':
+          return vscode.l10n.t('Start Claude Code once, then choose Check Again Now.');
+        case 'configUnreadable':
+          return vscode.l10n.t(
+            'Run claude in a terminal to see what is wrong with its settings file, fix it, then choose Check Again Now.',
+          );
+      }
+      break;
+    case 'recordsIgnored':
+      return vscode.l10n.t(
+        'Checking again will not help: Claude Code ignores its trust records here, usually because CLAUDE_CODE_IGNORE_PERSISTED_TRUST is set where VS Code runs. Remove it, then reload the window.',
+      );
+    case 'unsafePath':
+      return vscode.l10n.t(
+        'Checking again will not help: Claude Code refuses this path as long as it holds hidden characters.',
+      );
+    case 'readLog':
+      return vscode.l10n.t('Choose Show Log to see the whole error. If it keeps happening, choose Report an Issue.');
+  }
+  return '';
+}
+
+function nextStepLine(view: StatusView): string {
+  const text = adviceText(adviceFor(view));
+  return text === '' ? '' : `**${vscode.l10n.t('Next step')}:** ${text}`;
 }
 
 function scopeLine(scope: TrustScope): string {

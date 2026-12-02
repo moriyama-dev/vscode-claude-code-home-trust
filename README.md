@@ -20,7 +20,9 @@ Trusting a folder lets Claude Code use that folder's `.claude/settings.json` and
 2. Click **Claude Trust: OFF** in the status bar and choose **ON**, or enable **Trust Home Folder for Claude Code › Enabled** in Settings.
 3. The status bar shows **Claude Trust: ON**. Hover over it to see which folders were checked.
 
-The same menu switches between **ON** and **OFF**, chooses which folders are covered, checks again, shows the log and opens the settings. It also has the feedback links described under [Commands](#commands).
+The same menu has five groups: **On / Off**, **Folders**, **Check** (**Check Again Now**, and **Update the Claude Code Extension** when the installed one is too old), **Log and Settings**, and the feedback links described under [Commands](#commands).
+
+When something went wrong, the tooltip ends with a **Next step** line that says what to do, and the menu opens on the matching item, marked **Recommended**. Checking again helps only for some problems, so the line says when it will not.
 
 The extension checks again when a window opens, when you change its settings, and when folders are added to the window. If a folder could not be recorded, it tries again by itself after a few seconds, up to three times.
 
@@ -58,7 +60,7 @@ The three feedback commands are also at the bottom of the status bar menu. Nothi
 
 ## Troubleshooting
 
-Hover over the status bar item to see the result for each folder, with the reason when one could not be recorded. For a log of every check, click the item and choose **Show Log**, or open **Output › Trust Home Folder for Claude Code**.
+Hover over the status bar item to see the result for each folder, with the reason when one could not be recorded, and the next step to take. For a log of every check, click the item and choose **Show Log**, or open **Output › Trust Home Folder for Claude Code**.
 
 - **"the Claude Code extension was not found on this machine"**: install Claude Code in the same place this extension runs (for a remote window, on the remote side).
 - **"Claude Code has not been set up yet"**: start Claude Code once, then click the status bar item and choose **Check Again Now**.
