@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.1.3 - 2026-12-02
+
+- Say what to do next in the tooltip when a folder could not be recorded, the Claude Code extension is missing or too old, or Claude Code has not been set up yet. The line also says when checking again will not help.
+- Open the status bar menu on the item that carries out that advice, marked **Recommended**, so Enter runs it.
+- Give **Check Again Now** (and **Update the Claude Code Extension**, when offered) a **Check** group of its own in the menu; **Show Log** and **Open Settings** now sit under **Log and Settings**.
+
 ## 0.1.2 - 2026-11-21
 
 - Show why a folder could not be recorded in the tooltip (the settings file is in use or unreadable, Claude Code did not answer, or Claude Code does not count the record), instead of only "not recorded".
